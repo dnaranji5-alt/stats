@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Valuation Scanner</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Custom scrollbar for horizontal scrolling areas */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        body {
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        const API_KEY = "gEZA1HnJ4wGa3bbLcjBluU43hr3T8GKs"; 
+
+        // --- ICONS (Inline SVGs for single-file portability) ---
+        const Icons = {
+            Activity: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>,
+            DollarSign: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>,
+            Search: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+            AlertCircle: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>,
+            CheckCircle: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
+            XCircle: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>,
+            Calculator: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="14"/><line x1="16" y1="18" x2="16" y2="18"/><line x1="12" y1="14" x2="12" y2="14"/><line x1="12" y1="18" x2="12" y2="18"/><line x1="8" y1="14" x2="8" y2="14"/><line x1="8" y1="18" x2="8" y2="18"/></svg>,
+            PieChart: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>,
+            Shield: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
+            TrendingDown: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>,
+            TrendingUp: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+        };
+
+        // --- DATA UTILITIES ---
+
+        const fetchJson = async (url) => {
+            const response = await fetch(url);
+            if (!response.ok) {
+                const errorText = await response.text().catch(() => 'Unknown error');
+                throw new Error(`Failed to fetch: ${response.status} - ${errorText}`);
+            }
+            return response.json();
+        };
+
+        const calculateTTM = (statements, date, metricKey) => {
+            const relevantStatements = statements.filter(s => new Date(s.date) <= new Date(date));
+            if (relevantStatements.length < 4) return null;
+            let sum = 0;
+            for (let i = 0; i < 4; i++) {
+                sum += (relevantStatements[i][metricKey] || 0);
+            }
+            return sum;
+        };
+
+        const getLatestReport = (statements, date) => {
+            return statements.find(s => new Date(s.date) <= new Date(date));
+        };
+
+        const processData = (marketCapData, incomeData, cashFlowData, balanceSheetData, priceData) => {
+            const sortedIncome = [...incomeData].sort((a, b) => new Date(b.date) - new Date(a.date)); 
+            const sortedCash = [...cashFlowData].sort((a, b) => new Date(b.date) - new Date(a.date)); 
+            const sortedBalance = [...balanceSheetData].sort((a, b) => new Date(b.date) - new Date(a.date));
+            const sortedPrice = [...priceData].sort((a, b) => new Date(a.date) - new Date(b.date));
+            const sortedCaps = [...marketCapData].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            const merged = sortedPrice.map(day => {
+                const date = day.date;
+                const price = Number(day.close || day.adjClose);
+                if (!price || isNaN(price)) return null;
+
+                let mktCap = null;
+                const capEntry = sortedCaps.find(c => c.date === date);
+                if (capEntry) {
+                    mktCap = capEntry.marketCap;
+                } else {
+                    const report = getLatestReport(sortedIncome, date);
+                    if (report && report.weightedAverageShsOut) {
+                        mktCap = price * report.weightedAverageShsOut;
+                    }
+                }
+
+                if (!mktCap) return null;
+
+                const netIncomeTTM = calculateTTM(sortedIncome, date, 'netIncome');
+                const revenueTTM = calculateTTM(sortedIncome, date, 'revenue');
+                const fcfTTM = calculateTTM(sortedCash, date, 'freeCashFlow');
+                const grossProfitTTM = calculateTTM(sortedIncome, date, 'grossProfit');
+                const opIncomeTTM = calculateTTM(sortedIncome, date, 'operatingIncome');
+                const incomeBeforeTaxTTM = calculateTTM(sortedIncome, date, 'incomeBeforeTax');
+                const incomeTaxExpTTM = calculateTTM(sortedIncome, date, 'incomeTaxExpense');
+                const bsReport = getLatestReport(sortedBalance, date);
+                
+                let roic = null;
+                if (bsReport && opIncomeTTM && incomeBeforeTaxTTM) {
+                    const taxRate = (incomeTaxExpTTM && incomeBeforeTaxTTM !== 0) ? (incomeTaxExpTTM / incomeBeforeTaxTTM) : 0.21;
+                    const nopat = opIncomeTTM * (1 - taxRate);
+                    const totalDebt = bsReport.totalDebt || 0;
+                    const totalEquity = bsReport.totalStockholdersEquity || 0;
+                    const cash = bsReport.cashAndCashEquivalents || 0;
+                    const stInvestments = bsReport.shortTermInvestments || 0;
+                    const investedCapital = totalDebt + totalEquity - (cash + stInvestments);
+                    if (investedCapital && investedCapital !== 0) {
+                        roic = (nopat / investedCapital) * 100; 
+                    }
+                }
+
+                return {
+                    date,
+                    timestamp: new Date(date).getTime(),
+                    marketCap: mktCap,
+                    price: price,
+                    pe: (netIncomeTTM && netIncomeTTM > 0) ? mktCap / netIncomeTTM : null,
+                    ps: (revenueTTM && revenueTTM > 0) ? mktCap / revenueTTM : null,
+                    pfcf: (fcfTTM && fcfTTM > 0) ? mktCap / fcfTTM : null,
+                    netIncomeTTM,
+                    revenueTTM,
+                    fcfTTM,
+                    grossMargin: (revenueTTM && revenueTTM !== 0) ? (grossProfitTTM / revenueTTM) * 100 : null,
+                    operatingMargin: (revenueTTM && revenueTTM !== 0) ? (opIncomeTTM / revenueTTM) * 100 : null,
+                    netMargin: (revenueTTM && revenueTTM !== 0) ? (netIncomeTTM / revenueTTM) * 100 : null,
+                    roic
+                };
+            }).filter(item => item !== null);
+
+            return merged;
+        };
+
+        const analyzeFundamentals = (data, metricKey) => {
+            if (!data || data.length < 20) return null;
+            const latest = data[data.length - 1];
+            const oneYearAgoDate = new Date(latest.date);
+            oneYearAgoDate.setFullYear(oneYearAgoDate.getFullYear() - 1);
+            const yearAgoData = data.find(d => new Date(d.date) <= oneYearAgoDate) || data[0];
+
+            const revGrowth = yearAgoData.revenueTTM ? (latest.revenueTTM - yearAgoData.revenueTTM) / yearAgoData.revenueTTM : 0;
+            const earningsGrowth = yearAgoData.netIncomeTTM ? (latest.netIncomeTTM - yearAgoData.netIncomeTTM) / Math.abs(yearAgoData.netIncomeTTM) : 0;
+            const fcfGrowth = yearAgoData.fcfTTM ? (latest.fcfTTM - yearAgoData.fcfTTM) / Math.abs(yearAgoData.fcfTTM) : 0;
+            const values = data.map(d => d[metricKey]).filter(v => v !== null && !isNaN(v));
+            const avgMetric = values.reduce((a, b) => a + b, 0) / values.length;
+            const discount = (avgMetric - latest[metricKey]) / avgMetric; 
+
+            let classification = "Fairly Valued";
+            let verdictColor = "text-slate-200";
+            let explanation = "Trading near historical average with stable fundamentals.";
+            
+            if (discount > 0.15 && (revGrowth < -0.05 || earningsGrowth < -0.10)) {
+                classification = "⚠️ Value Trap Risk";
+                verdictColor = "text-amber-500";
+                explanation = "Looks 'cheap' but fundamentals are deteriorating significantly.";
+            } else if (discount > 0.20 && revGrowth > -0.02 && earningsGrowth > 0) {
+                classification = "💎 Deep Value";
+                verdictColor = "text-emerald-400";
+                explanation = "Trading significantly below historical avg with positive earnings growth.";
+            } else if (discount < -0.20 && (revGrowth > 0.15 || earningsGrowth > 0.15)) {
+                classification = "🚀 Growth Premium";
+                verdictColor = "text-blue-400";
+                explanation = "Premium valuation likely justified by strong double-digit growth.";
+            } else if (discount < -0.20 && revGrowth < 0.10) {
+                classification = "⛔ Overvalued";
+                verdictColor = "text-rose-400";
+                explanation = "Trading significantly above historical avg without explosive growth.";
+            } else if (discount > 0.10) {
+                classification = "✅ Moderately Inexpensive";
+                verdictColor = "text-emerald-200";
+                explanation = "Trading slightly cheaper than historical norm.";
+            }
+
+            const thriving = [];
+            const concerns = [];
+            if (revGrowth > 0.10) thriving.push(`Rev Growth > 10% (${(revGrowth*100).toFixed(1)}%)`);
+            else if (revGrowth < 0) concerns.push(`Rev Contraction (${(revGrowth*100).toFixed(1)}%)`);
+            if (earningsGrowth > 0.15) thriving.push(`Strong Earnings (${(earningsGrowth*100).toFixed(1)}%)`);
+            else if (earningsGrowth < -0.05) concerns.push(`Earnings Drop (${(earningsGrowth*100).toFixed(1)}%)`);
+            if (fcfGrowth > 0.10) thriving.push("FCF Accelerating");
+            else if (fcfGrowth < -0.10) concerns.push("FCF Deteriorating");
+            if (latest.fcfTTM > latest.netIncomeTTM) thriving.push("High Quality Earnings");
+            if (discount > 0.30) thriving.push("Historically Low Val");
+            else if (discount < -0.30) concerns.push("Historically High Val");
+
+            return { classification, explanation, verdictColor, thriving, concerns, stats: { discount } };
+        };
+
+        // --- COMPONENTS ---
+
+        const GenericChart = ({ data, primaryKey, secondaryKey, primaryLabel, secondaryLabel, isPercentage = false }) => {
+            const [hoverData, setHoverData] = useState(null);
+            const containerRef = useRef(null);
+            const [width, setWidth] = useState(300);
+            const height = 300; 
+            const padding = { top: 20, right: 30, bottom: 30, left: 40 };
+
+            useEffect(() => {
+                const handleResize = () => {
+                    if (containerRef.current) {
+                        setWidth(containerRef.current.clientWidth);
+                    }
+                };
+                handleResize();
+                window.addEventListener('resize', handleResize);
+                return () => window.removeEventListener('resize', handleResize);
+            }, []);
+
+            if (!data || data.length === 0) return <div className="h-64 flex items-center justify-center text-slate-500 text-sm">No data</div>;
+
+            const validData = data.filter(d => 
+                d[primaryKey] !== null && !isNaN(d[primaryKey]) &&
+                (!secondaryKey || (d[secondaryKey] !== null && !isNaN(d[secondaryKey])))
+            );
+            if (validData.length === 0) return <div className="h-64 flex items-center justify-center text-slate-500 text-sm">Metric undefined</div>;
+
+            const minTime = Math.min(...validData.map(d => d.timestamp));
+            const maxTime = Math.max(...validData.map(d => d.timestamp));
+            const timeRange = maxTime - minTime || 1;
+            const minPri = Math.min(...validData.map(d => d[primaryKey]));
+            const maxPri = Math.max(...validData.map(d => d[primaryKey]));
+            const priRange = maxPri - minPri || 1;
+            
+            let minSec = 0, maxSec = 0, secRange = 1;
+            if (secondaryKey) {
+                minSec = Math.min(...validData.map(d => d[secondaryKey]));
+                maxSec = Math.max(...validData.map(d => d[secondaryKey]));
+                secRange = maxSec - minSec || 1;
+            }
+
+            const getX = (timestamp) => padding.left + ((timestamp - minTime) / timeRange) * (width - padding.left - padding.right);
+            const getY = (val, min, range) => (height - padding.bottom) - ((val - min) / range) * (height - padding.top - padding.bottom);
+
+            const primaryPath = validData.map((d, i) => `${i === 0 ? 'M' : 'L'} ${getX(d.timestamp)} ${getY(d[primaryKey], minPri, priRange)}`).join(' ');
+            let secondaryPath = '';
+            if (secondaryKey) secondaryPath = validData.map((d, i) => `${i === 0 ? 'M' : 'L'} ${getX(d.timestamp)} ${getY(d[secondaryKey], minSec, secRange)}`).join(' ');
+
+            const ticks = [];
+            const tickCount = width < 400 ? 4 : 6;
+            for (let i = 0; i < tickCount; i++) {
+                const t = minTime + (timeRange * (i / (tickCount - 1)));
+                const dateStr = new Date(t).toLocaleDateString(undefined, { month: 'numeric', year: '2-digit' });
+                ticks.push({ x: getX(t), label: dateStr });
+            }
+
+            const handleTouchMove = (e) => {
+                const rect = containerRef.current.getBoundingClientRect();
+                const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+                const timestampAtX = minTime + ((x - padding.left) / (width - padding.left - padding.right)) * timeRange;
+                const closest = validData.reduce((prev, curr) => Math.abs(curr.timestamp - timestampAtX) < Math.abs(prev.timestamp - timestampAtX) ? curr : prev);
+                setHoverData(closest);
+            };
+
+            const formatVal = (v) => isPercentage ? `${v.toFixed(1)}%` : v.toFixed(2);
+
+            return (
+                <div 
+                    className="relative select-none" 
+                    ref={containerRef} 
+                    onMouseMove={handleTouchMove} 
+                    onTouchMove={handleTouchMove}
+                    onMouseLeave={() => setHoverData(null)}
+                    onTouchEnd={() => setTimeout(() => setHoverData(null), 2000)}
+                >
+                    <svg width={width} height={height} className="overflow-visible touch-none">
+                        {[0, 0.5, 1].map(t => {
+                            const y = padding.top + t * (height - padding.top - padding.bottom);
+                            return <line key={t} x1={padding.left} y1={y} x2={width - padding.right} y2={y} stroke="#334155" strokeDasharray="4"/>;
+                        })}
+                        {ticks.map((tick, i) => (
+                            <text key={i} x={tick.x} y={height - 10} fill="#94a3b8" fontSize="10" textAnchor="middle">{tick.label}</text>
+                        ))}
+                        {secondaryKey && <path d={secondaryPath} fill="none" stroke="#94a3b8" strokeWidth="2" opacity="0.6" strokeLinejoin="round" />}
+                        <path d={primaryPath} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinejoin="round" />
+                        {hoverData && (
+                            <g>
+                                <line x1={getX(hoverData.timestamp)} y1={padding.top} x2={getX(hoverData.timestamp)} y2={height - padding.bottom} stroke="#cbd5e1" strokeDasharray="2" />
+                                <circle cx={getX(hoverData.timestamp)} cy={getY(hoverData[primaryKey], minPri, priRange)} r="5" fill="#10b981" stroke="#fff" strokeWidth="2" />
+                            </g>
+                        )}
+                    </svg>
+                    <div className="absolute top-0 left-0 w-full h-full pointer-events-none text-[10px] font-bold">
+                        <div className="absolute left-0 top-5 text-emerald-500 w-8 text-right">{formatVal(maxPri)}</div>
+                        <div className="absolute left-0 bottom-10 text-emerald-500 w-8 text-right">{formatVal(minPri)}</div>
+                    </div>
+                    {hoverData && (
+                        <div className="absolute bg-slate-800/95 backdrop-blur border border-slate-700 p-2 rounded shadow-xl text-xs z-10 pointer-events-none whitespace-nowrap" style={{ left: '50%', top: 0, transform: 'translateX(-50%)' }}>
+                            <div className="font-bold text-slate-200">{hoverData.date}</div>
+                            <div className="text-emerald-400 font-medium">{primaryLabel || 'Metric'}: {formatVal(hoverData[primaryKey])}</div>
+                            {secondaryKey && <div className="text-slate-400 font-medium">{secondaryLabel || 'Price'}: ${hoverData[secondaryKey]?.toFixed(2)}</div>}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // --- MAIN APP ---
+
+        function App() {
+            const [symbol, setSymbol] = useState("AAPL");
+            const [apiKey, setApiKey] = useState(API_KEY);
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [rawData, setRawData] = useState(null);
+            const [scoreData, setScoreData] = useState(null);
+            const [activeTab, setActiveTab] = useState('valuation');
+            const [timeframe, setTimeframe] = useState('5Y'); 
+            const [metric, setMetric] = useState('pe'); 
+            const [profMetric, setProfMetric] = useState('grossMargin'); 
+            const [analysis, setAnalysis] = useState(null);
+
+            const loadData = async () => {
+                if (!symbol || !apiKey) return;
+                setLoading(true);
+                setError(null);
+                try {
+                    const mkCapUrl = `https://financialmodelingprep.com/stable/historical-market-capitalization?symbol=${symbol}&limit=5000&apikey=${apiKey}`;
+                    const incomeUrl = `https://financialmodelingprep.com/stable/income-statement?symbol=${symbol}&period=quarter&limit=100&apikey=${apiKey}`;
+                    const cfUrl = `https://financialmodelingprep.com/stable/cash-flow-statement?symbol=${symbol}&period=quarter&limit=100&apikey=${apiKey}`;
+                    const bsUrl = `https://financialmodelingprep.com/stable/balance-sheet-statement?symbol=${symbol}&period=quarter&limit=100&apikey=${apiKey}`;
+                    const priceUrl = `https://financialmodelingprep.com/stable/historical-price-eod/full?symbol=${symbol}&apikey=${apiKey}`;
+                    const scoresUrl = `https://financialmodelingprep.com/stable/financial-scores?symbol=${symbol}&apikey=${apiKey}`;
+                    
+                    const [mktCap, income, cashFlow, balanceSheet, price, scores] = await Promise.all([
+                        fetchJson(mkCapUrl), fetchJson(incomeUrl), fetchJson(cfUrl), fetchJson(bsUrl), fetchJson(priceUrl), fetchJson(scoresUrl)
+                    ]);
+
+                    const priceHistory = Array.isArray(price) ? price : (price.historical || []);
+                    const processed = processData(mktCap, income, cashFlow, balanceSheet, priceHistory);
+                    setRawData(processed);
+                    const latestScore = Array.isArray(scores) ? scores[0] : scores;
+                    setScoreData(latestScore);
+                } catch (err) {
+                    console.error(err);
+                    setError(`Error: ${err.message}. Check Symbol/Key.`);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            useEffect(() => { loadData(); }, []);
+
+            const filteredData = useMemo(() => {
+                if (!rawData) return [];
+                const now = new Date();
+                let cutoff = new Date();
+                if (timeframe === '1Y') cutoff.setFullYear(now.getFullYear() - 1);
+                else if (timeframe === '3Y') cutoff.setFullYear(now.getFullYear() - 3);
+                else if (timeframe === '5Y') cutoff.setFullYear(now.getFullYear() - 5);
+                else cutoff = new Date(1900, 0, 1);
+                return rawData.filter(d => new Date(d.date) >= cutoff);
+            }, [rawData, timeframe]);
+
+            useEffect(() => {
+                if (filteredData.length > 0 && activeTab === 'valuation') {
+                    setAnalysis(analyzeFundamentals(filteredData, metric));
+                }
+            }, [filteredData, metric, activeTab]);
+
+            const historicalAverages = useMemo(() => {
+                if (!filteredData || filteredData.length === 0) return null;
+                const count = filteredData.length;
+                const sums = filteredData.reduce((acc, curr) => ({
+                    pe: acc.pe + (curr.pe || 0), peCount: acc.peCount + (curr.pe ? 1 : 0),
+                    ps: acc.ps + (curr.ps || 0), psCount: acc.psCount + (curr.ps ? 1 : 0),
+                    pfcf: acc.pfcf + (curr.pfcf || 0), pfcfCount: acc.pfcfCount + (curr.pfcf ? 1 : 0),
+                    gm: acc.gm + (curr.grossMargin || 0), gmCount: acc.gmCount + (curr.grossMargin ? 1 : 0),
+                    om: acc.om + (curr.operatingMargin || 0), omCount: acc.omCount + (curr.operatingMargin ? 1 : 0),
+                    nm: acc.nm + (curr.netMargin || 0), nmCount: acc.nmCount + (curr.netMargin ? 1 : 0),
+                    roic: acc.roic + (curr.roic || 0), roicCount: acc.roicCount + (curr.roic ? 1 : 0),
+                    price: acc.price + (curr.price || 0), marketCap: acc.marketCap + (curr.marketCap || 0),
+                }), { pe: 0, peCount: 0, ps: 0, psCount: 0, pfcf: 0, pfcfCount: 0, gm: 0, gmCount: 0, om: 0, omCount: 0, nm: 0, nmCount: 0, roic: 0, roicCount: 0, price: 0, marketCap: 0 });
+
+                return {
+                    pe: sums.peCount ? sums.pe / sums.peCount : 0,
+                    ps: sums.psCount ? sums.ps / sums.psCount : 0,
+                    pfcf: sums.pfcfCount ? sums.pfcf / sums.pfcfCount : 0,
+                    grossMargin: sums.gmCount ? sums.gm / sums.gmCount : 0,
+                    operatingMargin: sums.omCount ? sums.om / sums.omCount : 0,
+                    netMargin: sums.nmCount ? sums.nm / sums.nmCount : 0,
+                    roic: sums.roicCount ? sums.roic / sums.roicCount : 0,
+                    price: sums.price / count,
+                    marketCap: sums.marketCap / count
+                };
+            }, [filteredData]);
+
+            const getMetricLabel = (m) => {
+                switch(m) {
+                    case 'pe': return 'P/E'; case 'ps': return 'P/S'; case 'pfcf': return 'P/FCF';
+                    case 'grossMargin': return 'Gross %'; case 'operatingMargin': return 'Op %'; case 'netMargin': return 'Net %'; case 'roic': return 'ROIC';
+                    default: return m;
+                }
+            };
+
+            const getZScoreColor = (score) => score > 2.99 ? 'text-emerald-400' : score > 1.81 ? 'text-yellow-400' : 'text-rose-500';
+            const getZScoreBg = (score) => score > 2.99 ? 'bg-emerald-500/20 border-emerald-500/50' : score > 1.81 ? 'bg-yellow-500/20 border-yellow-500/50' : 'bg-rose-500/20 border-rose-500/50';
+
+            return (
+                <div className="min-h-screen pb-10">
+                    <div className="max-w-3xl mx-auto p-4 space-y-4">
+                        
+                        {/* HEADER */}
+                        <div className="flex flex-col gap-3">
+                            <div className="flex justify-between items-center">
+                                <h1 className="text-xl font-bold flex items-center gap-2">
+                                    <Icons.Activity />
+                                    <span>Val<span className="text-emerald-400">Scan</span></span>
+                                </h1>
+                                <div className="text-xs text-slate-400">TTM Data</div>
+                            </div>
+                            <div className="flex gap-2">
+                                <div className="relative flex-1">
+                                    <div className="absolute left-3 top-2.5 text-slate-400"><Icons.Search /></div>
+                                    <input 
+                                        type="text" 
+                                        value={symbol}
+                                        onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                                        onKeyDown={(e) => e.key === 'Enter' && loadData()}
+                                        className="bg-slate-800 border border-slate-700 rounded-lg pl-10 py-2 w-full text-sm focus:outline-none focus:border-emerald-500 uppercase font-bold text-white"
+                                        placeholder="TICKER"
+                                    />
+                                </div>
+                                <button onClick={loadData} disabled={loading} className="px-4 bg-emerald-600 rounded-lg text-sm font-bold text-white shadow active:scale-95 transition-transform disabled:opacity-50">
+                                    {loading ? '...' : 'GO'}
+                                </button>
+                            </div>
+                        </div>
+
+                        {error && <div className="bg-red-900/30 border border-red-900/50 text-red-200 p-3 rounded-lg text-sm flex gap-2"><Icons.AlertCircle /> {error}</div>}
+
+                        {/* NAV TABS */}
+                        <div className="flex overflow-x-auto no-scrollbar gap-4 border-b border-slate-800 pb-1">
+                            {[['valuation','Valuation'], ['profitability','Margins'], ['scores','Health']].map(([key, label]) => (
+                                <button key={key} onClick={() => setActiveTab(key)} className={`pb-2 text-sm font-medium whitespace-nowrap transition-colors ${activeTab === key ? 'text-emerald-400 border-b-2 border-emerald-400' : 'text-slate-400'}`}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* CONTENT AREA */}
+                        {!error && rawData && (
+                            <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
+                                
+                                {/* 1. VALUATION */}
+                                {activeTab === 'valuation' && analysis && (
+                                    <>
+                                        <div className="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-lg">
+                                            <div className="flex justify-between items-start mb-2">
+                                                <h2 className="text-xs font-bold text-slate-500 uppercase">Verdict</h2>
+                                                <span className={`text-xs px-2 py-0.5 rounded bg-slate-900 ${analysis.stats.discount > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                    {analysis.stats.discount > 0 ? 'Undervalued' : 'Premium'} {(Math.abs(analysis.stats.discount) * 100).toFixed(0)}%
+                                                </span>
+                                            </div>
+                                            <div className={`text-xl font-bold mb-2 ${analysis.verdictColor}`}>{analysis.classification}</div>
+                                            <p className="text-xs text-slate-300 leading-relaxed mb-4">{analysis.explanation}</p>
+                                            
+                                            <div className="grid grid-cols-2 gap-3 text-xs">
+                                                <div className="bg-emerald-900/10 p-2 rounded border border-emerald-900/20">
+                                                    <div className="font-bold text-emerald-400 mb-1 flex items-center gap-1"><Icons.CheckCircle/> Pros</div>
+                                                    {analysis.thriving.length ? analysis.thriving.map((t,i)=><div key={i} className="truncate">• {t}</div>) : <span className="opacity-50">None</span>}
+                                                </div>
+                                                <div className="bg-rose-900/10 p-2 rounded border border-rose-900/20">
+                                                    <div className="font-bold text-rose-400 mb-1 flex items-center gap-1"><Icons.XCircle/> Cons</div>
+                                                    {analysis.concerns.length ? analysis.concerns.map((t,i)=><div key={i} className="truncate">• {t}</div>) : <span className="opacity-50">None</span>}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Chart Controls */}
+                                        <div className="flex justify-between items-center bg-slate-800/50 p-1 rounded-lg">
+                                            <div className="flex gap-1">
+                                                {['pe', 'ps', 'pfcf'].map(m => (
+                                                    <button key={m} onClick={() => setMetric(m)} className={`px-3 py-1.5 rounded text-xs font-bold ${metric === m ? 'bg-emerald-600 text-white shadow' : 'text-slate-400'}`}>{m.toUpperCase()}</button>
+                                                ))}
+                                            </div>
+                                            <select 
+                                                value={timeframe} 
+                                                onChange={(e) => setTimeframe(e.target.value)}
+                                                className="bg-slate-700 text-white text-xs rounded px-2 py-1 outline-none"
+                                            >
+                                                <option value="1Y">1Y</option>
+                                                <option value="3Y">3Y</option>
+                                                <option value="5Y">5Y</option>
+                                                <option value="ALL">ALL</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="bg-slate-800 rounded-xl border border-slate-700 p-4">
+                                            <div className="text-sm font-bold mb-4">{getMetricLabel(metric)} vs Price</div>
+                                            <GenericChart data={filteredData} primaryKey={metric} secondaryKey="price" primaryLabel="Ratio" />
+                                        </div>
+
+                                        {historicalAverages && (
+                                            <div className="grid grid-cols-3 gap-2">
+                                                <div className="bg-slate-800 p-2 rounded border border-slate-700 text-center">
+                                                    <div className="text-[10px] text-slate-500 uppercase">Avg P/E</div>
+                                                    <div className="font-bold">{historicalAverages.pe?.toFixed(1)}x</div>
+                                                </div>
+                                                <div className="bg-slate-800 p-2 rounded border border-slate-700 text-center">
+                                                    <div className="text-[10px] text-slate-500 uppercase">Avg P/FCF</div>
+                                                    <div className="font-bold">{historicalAverages.pfcf?.toFixed(1)}x</div>
+                                                </div>
+                                                <div className="bg-slate-800 p-2 rounded border border-slate-700 text-center">
+                                                    <div className="text-[10px] text-slate-500 uppercase">Avg Price</div>
+                                                    <div className="font-bold">${historicalAverages.price?.toFixed(0)}</div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+
+                                {/* 2. PROFITABILITY */}
+                                {activeTab === 'profitability' && (
+                                    <>
+                                        <div className="overflow-x-auto no-scrollbar pb-2">
+                                            <div className="flex gap-2">
+                                                {['grossMargin', 'operatingMargin', 'netMargin', 'roic'].map(m => (
+                                                    <button key={m} onClick={() => setProfMetric(m)} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border ${profMetric === m ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-700 text-slate-400'}`}>
+                                                        {getMetricLabel(m)}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-slate-800 rounded-xl border border-slate-700 p-4">
+                                            <div className="text-sm font-bold mb-4">{getMetricLabel(profMetric)} Trend</div>
+                                            <GenericChart data={filteredData} primaryKey={profMetric} isPercentage={true} primaryLabel={getMetricLabel(profMetric)} />
+                                        </div>
+                                        
+                                        {historicalAverages && (
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div className="bg-slate-800 p-3 rounded border border-slate-700 flex justify-between items-center">
+                                                    <div className="text-xs text-slate-400">Avg Gross</div>
+                                                    <div className="font-bold text-emerald-400">{historicalAverages.grossMargin.toFixed(1)}%</div>
+                                                </div>
+                                                <div className="bg-slate-800 p-3 rounded border border-slate-700 flex justify-between items-center">
+                                                    <div className="text-xs text-slate-400">Avg Net</div>
+                                                    <div className="font-bold text-emerald-400">{historicalAverages.netMargin.toFixed(1)}%</div>
+                                                </div>
+                                                <div className="bg-slate-800 p-3 rounded border border-slate-700 flex justify-between items-center col-span-2">
+                                                    <div className="text-xs text-slate-400">Avg ROIC (Capital Efficiency)</div>
+                                                    <div className="font-bold text-emerald-400">{historicalAverages.roic.toFixed(1)}%</div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+
+                                {/* 3. HEALTH SCORES */}
+                                {activeTab === 'scores' && scoreData && (
+                                    <div className="space-y-4">
+                                        <div className={`p-4 rounded-xl border ${getZScoreBg(scoreData.altmanZScore)}`}>
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <Icons.Shield />
+                                                <span className="font-bold">Altman Z-Score</span>
+                                            </div>
+                                            <div className="text-4xl font-bold mb-1">{scoreData.altmanZScore?.toFixed(2)}</div>
+                                            <div className="text-xs font-bold opacity-80 uppercase tracking-wide">
+                                                {scoreData.altmanZScore > 2.99 ? "Safe Zone" : scoreData.altmanZScore > 1.81 ? "Grey Zone" : "Distress Zone"}
+                                            </div>
+                                            <div className="w-full h-1.5 bg-black/20 mt-4 rounded-full overflow-hidden flex">
+                                                <div className="bg-rose-500 w-[45%]"></div>
+                                                <div className="bg-yellow-500 w-[30%]"></div>
+                                                <div className="bg-emerald-500 w-[25%]"></div>
+                                            </div>
+                                            <div className="relative w-full h-2 mt-1">
+                                                <div className="absolute top-0 w-2 h-2 bg-white rotate-45 transform -translate-x-1/2 -translate-y-1/2" style={{ left: `${Math.min(Math.max((scoreData.altmanZScore / 4) * 100, 5), 95)}%` }}></div>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <Icons.Activity />
+                                                <span className="font-bold">Piotroski F-Score</span>
+                                            </div>
+                                            <div className="flex items-baseline gap-1 mb-3">
+                                                <span className={`text-4xl font-bold ${scoreData.piotroskiScore >= 7 ? 'text-emerald-400' : scoreData.piotroskiScore >= 4 ? 'text-blue-400' : 'text-rose-400'}`}>
+                                                    {scoreData.piotroskiScore}
+                                                </span>
+                                                <span className="text-slate-500">/ 9</span>
+                                            </div>
+                                            <div className="flex gap-1 h-2 mb-2">
+                                                {[...Array(9)].map((_, i) => (
+                                                    <div key={i} className={`flex-1 rounded-sm ${i < scoreData.piotroskiScore ? (scoreData.piotroskiScore >= 7 ? 'bg-emerald-500' : 'bg-blue-500') : 'bg-slate-700'}`}></div>
+                                                ))}
+                                            </div>
+                                            <div className="text-xs text-slate-400">
+                                                {scoreData.piotroskiScore >= 7 ? "Strong Financial Position" : scoreData.piotroskiScore >= 4 ? "Stable Condition" : "Weak Condition"}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        
+                        <div className="text-[10px] text-slate-600 text-center pt-8 pb-4">
+                            Data provided by Financial Modeling Prep
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
